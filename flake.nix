@@ -13,8 +13,7 @@
       nixpkgs,
     }:
     let
-      systems = ci.lib.systems;
-      forEachSystem = f: nixpkgs.lib.genAttrs systems f;
+      forEachSystem = nixpkgs.lib.genAttrs ci.lib.systems;
 
       # nixpkgs lags templ; keep this in step with the templ version in go.mod
       # (the *_templ.go files and the drift check use it). Drop when nixpkgs catches up.
@@ -107,124 +106,138 @@
         assert lib.hasInfix "kasad.example" vm.systemd.services.kasad.serviceConfig.ExecStart;
         vm.systemd.units."kasad.service".unit;
 
+      pkgsFor =
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [ templOverlay ];
+        };
+
+      version = "0.1.0";
+
+      kasadFor =
+        pkgs:
+        pkgs.buildGo127Module {
+          pname = "kasad";
+          inherit version;
+          src = ./.;
+          # When go.mod/go.sum change, set this to pkgs.lib.fakeHash, build, and
+          # paste the `got:` hash.
+          vendorHash = "sha256-jlcmrpCImTBUHdA+wSrmOaVQPzDeMx9hY5o4+jRdyLA=";
+          subPackages = [ "cmd/kasad" ];
+          ldflags = [
+            "-s"
+            "-w"
+            "-X main.version=${version}"
+          ];
+          doCheck = true;
+          meta = with pkgs.lib; {
+            description = "Prometheus exporter for TP-Link Kasa smart plugs and switches";
+            license = licenses.gpl3Plus;
+            platforms = platforms.unix;
+            mainProgram = "kasad";
+          };
+        };
+
       defaultModule =
         { pkgs, lib, ... }:
         {
           imports = [ ./nix/module.nix ];
           services.kasad.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.default;
         };
-
-      perSystem = forEachSystem (
-        system:
+    in
+    ci.lib.repo {
+      inherit self;
+      packages =
+        p:
         let
-          pkgs = import nixpkgs {
-            inherit system;
-            overlays = [ templOverlay ];
-          };
-          ciLib = ci.lib.forSystem system;
-          version = "0.1.0";
-
-          kasad-pkg = pkgs.buildGo127Module {
-            pname = "kasad";
-            inherit version;
-            src = ./.;
-            # When go.mod/go.sum change, set this to pkgs.lib.fakeHash, build, and
-            # paste the `got:` hash.
-            vendorHash = "sha256-jlcmrpCImTBUHdA+wSrmOaVQPzDeMx9hY5o4+jRdyLA=";
-            subPackages = [ "cmd/kasad" ];
-            ldflags = [
-              "-s"
-              "-w"
-              "-X main.version=${version}"
-            ];
-            doCheck = true;
-            meta = with pkgs.lib; {
-              description = "Prometheus exporter for TP-Link Kasa smart plugs and switches";
-              license = licenses.gpl3Plus;
-              platforms = platforms.unix;
-              mainProgram = "kasad";
-            };
-          };
-
-          goGate = kasad-pkg.overrideAttrs (old: {
-            pname = "kasad-go-gate";
-            nativeBuildInputs =
-              (old.nativeBuildInputs or [ ])
-              ++ [ pkgs.templ ]
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.clang ];
-            doCheck = true;
-            checkPhase = ''
-              runHook preCheck
-              export HOME="$TMPDIR"
-              go vet ./...
+          pkgs = pkgsFor p.stdenv.hostPlatform.system;
+        in
+        with pkgs;
+        [
+          go_1_27
+          gopls
+          gotools
+          templ
+        ]
+        # On aarch64-darwin pkgs.clang shadows Xcode's clang and breaks cgo linking.
+        ++ lib.optionals stdenv.hostPlatform.isLinux [ clang ];
+      env.GOTOOLCHAIN = "local";
+      checks =
+        p:
+        let
+          pkgs = pkgsFor p.stdenv.hostPlatform.system;
+          inBuildOf = kasadFor pkgs;
+        in
+        {
+          gofmt = {
+            command = ''
               drift=$(gofmt -l . | grep -v '^vendor/' || true)
               [ -z "$drift" ] || { echo "gofmt drift: $drift"; exit 1; }
-              go test ./...
-              ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-                CGO_ENABLED=1 CC=clang go test -race ./...
-              ''}
+            '';
+            quick = true;
+          };
+          vet = {
+            command = "go vet ./...";
+            quick = true;
+            inherit inBuildOf;
+          };
+          test = {
+            command = "go test ./...";
+            quick = true;
+            inherit inBuildOf;
+          };
+          # The race detector needs pkgs.clang, which the build only has on Linux (see packages).
+          race = {
+            command = "CGO_ENABLED=1 CC=clang go test -race ./...";
+            linuxOnly = true;
+            inherit inBuildOf;
+          };
+          templ-drift = {
+            command = ''
               cp -a internal/web/templates "$TMPDIR/templ-before"
               templ generate
               diff -rq "$TMPDIR/templ-before" internal/web/templates || { echo "templ drift; run 'nix develop -c templ generate'"; exit 1; }
-              runHook postCheck
             '';
-          });
-
-          lint = ciLib.lint { inherit self; };
-        in
-        {
-          packages = {
+            inherit inBuildOf;
+          };
+          # The module check evaluates an x86_64-linux NixOS system and builds its unit file.
+          module = {
+            drv = pkgs.runCommand "kasad-module-check" { unit = moduleCheck; } ''
+              mkdir -p "$out"
+              ln -s "$unit" "$out/unit"
+            '';
+            linuxOnly = true;
+          };
+        };
+      outputs = {
+        nixosModules = {
+          default = defaultModule;
+          kasad = defaultModule;
+        };
+        packages = forEachSystem (
+          system:
+          let
+            kasad-pkg = kasadFor (pkgsFor system);
+          in
+          {
             default = kasad-pkg;
             kasad = kasad-pkg;
-          };
-
-          apps.default = {
-            type = "app";
-            program = pkgs.lib.getExe kasad-pkg;
-            inherit (kasad-pkg) meta;
-          };
-
-          devShells.default = ciLib.mkDevShell {
-            extraPackages =
-              (with pkgs; [
-                go_1_27
-                gopls
-                gotools
-                templ
-              ])
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.clang ];
-            env.GOTOOLCHAIN = "local";
-          };
-
-          checks = {
-            gate = pkgs.symlinkJoin {
-              name = "gate";
-              paths = [
-                lint
-                goGate
-              ]
-              ++ pkgs.lib.optional (system == "x86_64-linux") moduleCheck;
+          }
+        );
+        apps = forEachSystem (
+          system:
+          let
+            kasad-pkg = self.packages.${system}.default;
+          in
+          {
+            default = {
+              type = "app";
+              program = nixpkgs.lib.getExe kasad-pkg;
+              inherit (kasad-pkg) meta;
             };
-          };
-
-          formatter = pkgs.nixfmt;
-        }
-      );
-    in
-    {
-      nixosModules.default = defaultModule;
-      nixosModules.kasad = defaultModule;
-
-      packages = forEachSystem (system: perSystem.${system}.packages);
-      apps = forEachSystem (system: perSystem.${system}.apps);
-      checks = forEachSystem (
-        system:
-        perSystem.${system}.checks
-        // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
-          module = moduleCheck;
-        }
-      );
-      devShells = forEachSystem (system: perSystem.${system}.devShells);
-      formatter = forEachSystem (system: perSystem.${system}.formatter);
+          }
+        );
+      };
     };
 }
