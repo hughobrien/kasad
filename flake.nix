@@ -3,7 +3,7 @@
 
   inputs = {
     ci.url = "git+https://forgejo.wg/hughobrien/ci.git?ref=main";
-    nixpkgs.follows = "ci/nixpkgs";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
 
   outputs =
@@ -147,7 +147,12 @@
         };
     in
     ci.lib.repo {
-      inherit self;
+      inherit self nixpkgs;
+      # Plans and specs written while the repo had a justfile; they are a record of what was decided then.
+      lintArgs.exclude = [
+        "docs/superpowers/plans/2026-11-19-control-ui.md"
+        "docs/superpowers/specs/2026-11-19-control-ui-design.md"
+      ];
       packages =
         p:
         let
@@ -170,13 +175,6 @@
           inBuildOf = kasadFor pkgs;
         in
         {
-          gofmt = {
-            command = ''
-              drift=$(gofmt -l . | grep -v '^vendor/' || true)
-              [ -z "$drift" ] || { echo "gofmt drift: $drift"; exit 1; }
-            '';
-            quick = true;
-          };
           vet = {
             command = "go vet ./...";
             quick = true;
