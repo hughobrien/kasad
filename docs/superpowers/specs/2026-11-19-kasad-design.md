@@ -2,7 +2,7 @@
 
 ## Intent
 
-Hugh has about 25 Kasa plugs and switches. He wants their power data (and the rest) in the Prometheus on bigthink, with devices found automatically. A web UI that can switch them is a planned follow-up (like comfortd's and breezyd's), not part of this version.
+The user has about 25 Kasa plugs and switches. He wants their power data (and the rest) in the Prometheus on bigthink, with devices found automatically. A web UI that can switch them is a planned follow-up (like comfortd's and breezyd's), not part of this version.
 
 ## Goals / non-goals
 

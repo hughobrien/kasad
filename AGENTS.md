@@ -2,13 +2,13 @@
 
 Forge rules (read first): @~/src/ci/FORGE.md
 
-Prometheus exporter and control page for TP-Link Kasa plugs and switches, running on bigthink (Hugh's NixOS server).
+Prometheus exporter and control page for TP-Link Kasa plugs and switches, running on bigthink (the home NixOS server).
 
 ## Hard rules
 
 - **This repo is public.** No device names, IPs, MACs, serials or account details in commits. Test fixtures are invented. The only screenshots are in `docs/screenshots/`, with every device name replaced or blacked out; check any new one for names, room names and IPs before committing.
 - **The TP-Link login** is the two-line file `/tmp/kasa` on the Mac (email, password) and `/persist/kasad/credentials` on bigthink. Never print, log or commit it.
-- **No command reaches a real device unless Hugh agreed to that specific change in this conversation.** Polling is read-only; the UI's switch is a write. Tests use the fakes in `internal/kasa/kasa_test.go` and the stubs in `internal/exporter` and `internal/web`.
+- **No command reaches a real device unless the user agreed to that specific change in this conversation.** Polling is read-only; the UI's switch is a write. Tests use the fakes in `internal/kasa/kasa_test.go` and the stubs in `internal/exporter` and `internal/web`.
 - Dependencies: `prometheus/client_golang`, `a-h/templ` (0.3.1118, via `templOverlay` in `flake.nix`, which throws once nixpkgs catches up) and `starfederation/datastar-go`, all matching comfortd and breezyd, plus the vendored datastar JS (`internal/web/vendor`). Ask before adding more. After a `go.mod` change, recompute `vendorHash` (set `pkgs.lib.fakeHash`, push or build on CI, paste the `got:` hash).
 
 ## Layout
@@ -23,7 +23,7 @@ Prometheus exporter and control page for TP-Link Kasa plugs and switches, runnin
 ## Things learned
 
 - A device that answers the UDP 20002 probe is not necessarily KLAP-only: switches answer it but speak legacy over TCP 9999. Only a legacy UDP reply pins the protocol; otherwise the poller tries legacy, then KLAP.
-- Discovery is lossy on Wi-Fi: probes are sent twice and devices expire after 10 minutes without a discovery reply or a good poll. Discovery runs every 15 minutes (Hugh's call, 2026-11-19); polls keep known devices alive.
+- Discovery is lossy on Wi-Fi: probes are sent twice and devices expire after 10 minutes without a discovery reply or a good poll. Discovery runs every 15 minutes (the user's call, 2026-11-19); polls keep known devices alive.
 - Readings are pushed as well as scraped: a 15 s poll and a 60 s scrape threw away three readings in four. `/metrics` still has them all for any scraper; the `pushed_<name>` label lets a target's own scrape drop its copies (the module adds the rule). bigthink's store is VictoriaMetrics; a Prometheus target refuses samples older than about an hour and a repeated `--web.enable-remote-write-receiver` flag (so the host sets it once; the module asserts it).
 - `internal/promwrite` is identical in all four daemons (SPDX header aside); change the copies together.
 - KLAP: handshake1 tries the v2 credential hash, then v1. The `TIMEOUT` cookie sets session life.

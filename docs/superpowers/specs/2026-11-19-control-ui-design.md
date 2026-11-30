@@ -2,12 +2,12 @@
 
 ## Intent
 
-kasad already knows every Kasa plug and switch on the LAN and polls them. Hugh wants a small web page, like comfortd's and breezyd's, that shows each device and lets him switch it on and off. The Kasa phone app does this through TP-Link's cloud; this page does it locally, from `kasad.wg`.
+kasad already knows every Kasa plug and switch on the LAN and polls them. The user wants a small web page, like comfortd's and breezyd's, that shows each device and lets him switch it on and off. The Kasa phone app does this through TP-Link's cloud; this page does it locally, from `kasad.wg`.
 
 ## Goals
 
-- One card per discovered device: name, model, on/off state, a clear offline state, and the readings Hugh asked for: **power** now (W), **historical energy** in kWh, today and this month, as recorded by the device itself, and **signal strength** (RSSI, dBm). Power and energy show only on metered plugs (the per-day and per-month counters come back in the same single request as the live reading, so polling costs no extra round trip); the page header shows the **combined power** of all devices and `n of m up`.
-- A switch on every card. Every device is switchable from the start; the `.wg` network and its few authorised clients are the access control (Hugh's decision).
+- One card per discovered device: name, model, on/off state, a clear offline state, and the readings the user asked for: **power** now (W), **historical energy** in kWh, today and this month, as recorded by the device itself, and **signal strength** (RSSI, dBm). Power and energy show only on metered plugs (the per-day and per-month counters come back in the same single request as the live reading, so polling costs no extra round trip); the page header shows the **combined power** of all devices and `n of m up`.
+- A switch on every card. Every device is switchable from the start; the `.wg` network and its few authorised clients are the access control (the user's decision).
 - Updates appear live without reloading, including changes made elsewhere (the phone app, a wall switch).
 - Same stack and look as comfortd and breezyd, so the three feel like one family.
 
@@ -55,7 +55,7 @@ kasad already knows every Kasa plug and switch on the LAN and polls them. Hugh w
 
 ### Deployment
 
-- `kasad.wg` vhost via `net-lib.mkHostProxyPass "kasad" net.lo.ipv4`, with a cert pair issued by the `fw` CA, as for the other `.wg` names. Hugh supplies the cert tar; the CA key is not on bigthink.
+- `kasad.wg` vhost via `net-lib.mkHostProxyPass "kasad" net.lo.ipv4`, with a cert pair issued by the `fw` CA, as for the other `.wg` names. The user supplies the cert tar; the CA key is not on bigthink.
 - kasad's listen address does not change.
 
 ### Build and dependencies
@@ -66,7 +66,7 @@ kasad already knows every Kasa plug and switch on the LAN and polls them. Hugh w
 ### Testing and safety
 
 - Unit tests with the existing fake legacy server and fake KLAP device: write calls, error codes, unknown host, desired-state idempotence, SSE patch only on change, CSRF rejection, render tests for card states (on, off, offline, pending, error, unmetered).
-- **No write reaches a real device unless Hugh agrees to that specific device in this conversation.** First real check: Hugh chose **the designated test plug** (the plug at the deck); we toggle it off and back on and confirm it from the device's own readback.
+- **No write reaches a real device unless the user agrees to that specific device in this conversation.** First real check: the user chose **the designated test plug** (the plug at the deck); we toggle it off and back on and confirm it from the device's own readback.
 - Public repo: no device names, IPs or screenshots; fixtures are invented.
 
 ## Left to the builder
