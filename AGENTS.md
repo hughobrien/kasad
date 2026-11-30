@@ -1,5 +1,7 @@
 # kasad — notes for agents
 
+Forge rules (read first): @~/src/ci/FORGE.md
+
 Prometheus exporter and control page for TP-Link Kasa plugs and switches, running on bigthink (Hugh's NixOS server).
 
 ## Hard rules
@@ -28,6 +30,6 @@ Prometheus exporter and control page for TP-Link Kasa plugs and switches, runnin
 
 ## Commands
 
-Use `cycle` by default for development rather than editing `main` directly (see [cycle usage](https://forgejo.wg/hughobrien/cycle/src/branch/main/EXAMPLES.md)); run `cycle test-fast` while iterating or `cycle test-all` for full checks (never both); `nix develop -c templ generate` after editing `.templ`; `nix build .#checks.x86_64-linux.gate` is the CI gate (lint, Go checks, templ drift check, and NixOS module evaluation).
+Run `nix develop -c templ generate` after editing `.templ`. The CI gate runs lint, Go checks, templ drift check, and NixOS module evaluation.
 
-Deploys to `bigthink` follow the `bigthink-deploy` skill (`nixos-bigthink/.claude/skills/bigthink-deploy/SKILL.md`), updating only the `kasad` flake input. Shared Forge rules (`cycle`, Nix, CI) live in the global `forge` skill (`ci/.claude/skills/forge/SKILL.md`).
+Deploys to `bigthink` follow the `bigthink-deploy` skill (`nixos-bigthink/.claude/skills/bigthink-deploy/SKILL.md`), updating only the `kasad` flake input.
