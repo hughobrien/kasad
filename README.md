@@ -270,6 +270,6 @@ After `nixos-rebuild switch`, the page and `/metrics` are on
 
 ## Development
 
-Run `cycle test-fast` while working, `cycle test-all` for everything (defined in `flake.nix`; or `nix develop -c go test ./...`). After editing a `.templ` file run `nix develop -c templ generate` (templ 0.3.1118, the version the flake pins) and commit the `*_templ.go` files. The hermetic CI gate is `nix build .#checks.x86_64-linux.gate` (lint, Go checks, templ drift check, and NixOS module evaluation).
+Run `nix run .#test-fast` while working, `nix run .#test-all` for everything (defined in `flake.nix`; or `nix develop -c go test ./...`). After editing a `.templ` file run `nix develop -c templ generate` (templ 0.3.1118, the version the flake pins) and commit the `*_templ.go` files. The hermetic CI gate is `nix build .#checks.x86_64-linux.gate` (lint, Go checks, templ drift check, and NixOS module evaluation).
 
 Licensed GPL-3.0-or-later.
